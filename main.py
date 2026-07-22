@@ -1,7 +1,8 @@
 import sys
-from crawl import get_html, crawl_page
+from crawl import crawl_site_async
+import asyncio
 
-def main():
+async def main_async():
     if len(sys.argv) < 2:
         print("no website provided")
         sys.exit(1)
@@ -9,11 +10,11 @@ def main():
         print("too many arguments provided")
         sys.exit(1)
     else:
-        page_data = crawl_page(sys.argv[1])
+        page_data = await crawl_site_async(sys.argv[1])
         print(len(page_data))
         for value in page_data.values():
             print(value)
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main_async())
