@@ -103,7 +103,7 @@ def crawl_page(base_url, current_url=None, page_data=None):
     
 
 class AsyncCrawler():
-    def __init__(self, base_url, max_concurrency):
+    def __init__(self, base_url, max_concurrency, max_pages):
         self.base_url = base_url
         base_url_pieces = urlsplit(base_url)
         self.base_domain = base_url_pieces.netloc
@@ -112,6 +112,10 @@ class AsyncCrawler():
         self.max_concurrency = max_concurrency
         self.semaphore = asyncio.Semaphore(self.max_concurrency)
         self.session = None
+        self.max_pages: int = max_pages
+        self.should_stop: bool = False
+        self.all_tasks = set() 
+
 
     async def __aenter__(self):
         self.session = aiohttp.ClientSession()
@@ -122,6 +126,15 @@ class AsyncCrawler():
 
     async def add_page_visit(self, normalized_url):
         async with self.lock:
+            if self.should_stop is True:
+                return False
+            count = sum(1 for value in self.page_data.values() if value is not None)
+            if count >= self.max_pages:
+                self.should_stop = True
+                print("Reached maximum number of pages to crawl.")
+                for task in self.all_tasks:
+                    task.cancel()
+                return False
             if normalized_url in self.page_data:
                 return False
             
@@ -139,6 +152,8 @@ class AsyncCrawler():
             return await response.text()
             
     async def crawl_page(self, current_url):
+        if self.should_stop is True:
+            return
         is_first_visit = await self.add_page_visit(normalize_url(current_url))
         if not is_first_visit:
             return
@@ -168,15 +183,22 @@ class AsyncCrawler():
                 continue
             task = asyncio.create_task(self.crawl_page(url))
             tasks.append(task)
-        await asyncio.gather(*tasks)
+            self.all_tasks.add(task)
+
+        try:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        finally:
+            for task in tasks:
+                self.all_tasks.discard(task)
+
 
     async def crawl(self):
         crawled = await self.crawl_page(self.base_url)
         return self.page_data
     
 
-async def crawl_site_async(base_url):
-    async with AsyncCrawler(base_url, 1) as crawler:
+async def crawl_site_async(base_url, max_concurrency=3, max_pages=50):
+    async with AsyncCrawler(base_url, max_concurrency, max_pages) as crawler:
         await crawler.crawl()
         return crawler.page_data
 
