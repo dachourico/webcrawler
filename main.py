@@ -1,6 +1,7 @@
 import sys
 from crawl import crawl_site_async, AsyncCrawler
 import asyncio
+from json_report import write_json_report
 
 async def main_async():
 
@@ -18,14 +19,7 @@ async def main_async():
         sys.exit(1)
 
     page_data = await crawl_site_async(sys.argv[1], max_concurrency, max_pages)
-    count = sum(1 for value in page_data.values() if value is not None)
-    print(count)
-    for value in page_data.values():
-        if value is not None:
-            print(value["url"])
-            print(value["heading"])
-            print(value["first_paragraph"])
-            print(value["outgoing_links"])
+    write_json_report(page_data)
 
 
 if __name__ == "__main__":
